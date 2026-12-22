@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from 'react'
+import { parseBackup } from '../storage/backup'
+import { ImportError } from '../storage/schema'
+import { Confirm, IconButton } from './bits'
+import { go, useI18n, useMedia } from './hooks'
+import { restore, saveBackup, setLocale, toast, useStore } from './store'
+
+interface InstallEvent extends Event { prompt(): Promise<unknown> }
+let installEvent: InstallEvent | null = null
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e as InstallEvent })
+
+export function LocaleSwitch() {
+  const { t, locale } = useI18n()
+  return (
+    <div className="locale" role="group" aria-label={t('language')}>
+      <button type="button" lang="fr" aria-pressed={locale === 'fr'} onClick={() => setLocale('fr')}>Français</button>
+      <button type="button" lang="en" aria-pressed={locale === 'en'} onClick={() => setLocale('en')}>English</button>
+    </div>
+  )
+}
+
+export function RestoreButton({ className = 'btn', onDone }: { className?: string; onDone?: () => void }) {
+  const { t, date } = useI18n()
+  const input = useRef<HTMLInputElement>(null)
+  const [pending, setPending] = useState<ReturnType<typeof parseBackup> | null>(null)
+  const { matches } = useStore()
+  const apply = async (data: ReturnType<typeof parseBackup>) => {
+    setPending(null)
+    await restore(data)
+    onDone?.()
+  }
+  return (
+    <>
+      <button type="button" className={className} onClick={() => input.current!.click()}>{t('importJson')}</button>
+      <input ref={input} type="file" accept="application/json,.json" hidden onChange={async e => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (!file) return
+        try {
+          const data = parseBackup(await file.text())
+          if (matches.length) setPending(data)
+          else await apply(data)
+        } catch (err) {
+          toast(err instanceof ImportError ? `import.${err.code}` : 'import.malformed')
+        }
+      }} />
+      {pending && <Confirm title={t('confirmImport')} text={t('confirmImportText', { date: date(pending.exportedAt), n: pending.matches.length })} yes={t('confirmImportYes')}
+        onClose={() => setPending(null)} onYes={() => void apply(pending)} />}
+    </>
+  )
+}
+
+export function Settings() {
+  const { t, date } = useI18n()
+  const { meta } = useStore()
+  const standalone = useMedia('(display-mode: standalone)')
+  const [canPrompt, setCanPrompt] = useState(Boolean(installEvent))
+  useEffect(() => {
+    const on = () => setCanPrompt(true)
+    addEventListener('beforeinstallprompt', on)
+    return () => removeEventListener('beforeinstallprompt', on)
+  }, [])
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  return (
+    <main className="page">
+      <header className="bar"><IconButton name="back" label={t('back')} onClick={() => go('/')} /><h1>{t('settings')}</h1></header>
+      <section><h2>{t('language')}</h2><LocaleSwitch /></section>
+      <section>
+        <h2>{t('backup')}</h2>
+        <p>{t('backupText')}</p>
+        <p className="hint">{meta.lastExportAt ? t('lastExport', { date: date(meta.lastExportAt) }) : t('neverExported')}</p>
+        <div className="actions start"><button type="button" className="btn primary" onClick={() => void saveBackup()}>{t('exportJson')}</button><RestoreButton /></div>
+      </section>
+      <section>
+        <h2>{t('install')}</h2>
+        {standalone ? <p>{t('installed')}</p>
+          : canPrompt ? <button type="button" className="btn" onClick={() => { void installEvent?.prompt(); installEvent = null; setCanPrompt(false) }}>{t('install')}</button>
+          : <p>{t(ios ? 'installIos' : 'installOther')}</p>}
+      </section>
+      <p className="hint">Last One {__APP_VERSION__}</p>
+    </main>
+  )
+}

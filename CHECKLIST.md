@@ -1,0 +1,45 @@
+# Definition of done
+
+**[T]** couvert par un test automatique · **[N]** vérifié à la main dans un navigateur de bureau, tailles téléphone et tablette simulées · **[ ]** reste à faire
+
+## Yams classique
+- [T] 13 lignes, valeurs impossibles refusées
+- [T] Bonus de 35 à 63 pile, rien à 62
+- [T] Barrer, corriger, effacer, annuler jusqu'à la feuille vide
+- [T] Corriger une partie terminée recalcule le gagnant
+- [T] Aller-retour QR à 10 joueurs
+- [T] Aller-retour JSON
+- [N] Portrait et paysage, reprise après rechargement
+
+## Yams 6 colonnes
+- [T] 15 lignes : + et − à la place de la chance, « moins de 8 » (50 points) sous le yams
+- [T] − strictement inférieur à + dans chaque colonne, une ligne barrée n'impose rien
+- [T] + et − hors bonus
+- [T] Six colonnes dans l'ordre demandé
+- [T] Ordre forcé descendant et montant, « Barrer » pour avancer
+- [T] Verrou « sec » des colonnes 5 et 6, sauf pour barrer
+- [T] Doublage bonus inclus, colonnes 4 et 6 seulement
+- [T] Case passée d'une colonne forcée : corrigeable, effaçable seulement si c'est la dernière
+- [T] Aller-retour QR à 6 joueurs, grille pleine, et lecture d'une image de QR générée
+- [T] Aller-retour JSON
+- [N] Portrait et paysage, téléphone et tablette
+- [N] Lien partagé ouvert en lecture seule
+
+## 421
+- [T] Manches, points négatifs, correction d'une manche passée
+- [T] Nom obligatoire pour terminer
+- [T] Le plus haut gagne, chaque ex æquo reçoit une victoire
+- [T] Palmarès : parties en cours exclues, corrections et suppressions suivies
+- [T] Aller-retour QR (totaux) et JSON
+- [N] Portrait et paysage, à 4 et 10 joueurs
+
+## Commun
+- [T] Imports malformés, incohérents ou trop récents refusés, migrations enchaînées
+- [T] Mêmes clés et mêmes variables en FR et en EN
+- [N] Bascule FR/EN sans rechargement
+- [N] Base vidée : écran de restauration, puis données retrouvées depuis le JSON
+- [N] Rechargement hors ligne, serveur arrêté
+- [ ] Installation sur un vrai Android et un vrai iPhone
+- [ ] Scan caméra d'un QR entre deux téléphones, cas le plus dense compris
+- [ ] Export JSON par la feuille de partage iOS et Android
+- [ ] Lisibilité autour d'une vraie table

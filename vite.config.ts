@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ['apple-touch-icon.png', 'favicon.svg'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Sans ça, le service worker répondrait l'appli à la place du fichier.
+        navigateFallbackDenylist: [/\.apk$/],
         globIgnores: ['**/rubik-{arabic,cyrillic,cyrillic-ext,hebrew}-*'],
       },
       manifest: {

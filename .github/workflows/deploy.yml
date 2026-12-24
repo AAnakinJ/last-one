@@ -29,6 +29,10 @@ jobs:
       - run: npm run build
         env:
           VITE_API_URL: ${{ vars.API_URL }}
+      # L'APK de la dernière version publiée, servi par le site.
+      - run: gh release download --repo ${{ github.repository }} --pattern last-one.apk --dir dist
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

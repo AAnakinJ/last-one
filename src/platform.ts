@@ -10,8 +10,8 @@ export const PUBLIC_APP_URL = 'https://last-one.a1nakinj.com/'
 /** Base des liens partagés : l'APK n'a pas d'adresse à lui, il pointe vers l'appli en ligne. */
 export const shareBase = () => (NATIVE ? PUBLIC_APP_URL : location.origin + location.pathname)
 export const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-/** APK de la dernière version publiée sur GitHub ; inutile dans l'APK lui-même et sur iPhone. */
-export const apkUrl = NATIVE || IOS ? null : 'https://github.com/AAnakinJ/last-one/releases/latest/download/last-one.apk'
+/** APK servi par le site lui-même, sans redirection : la mise en ligne l'y copie. Inutile dans l'APK et sur iPhone. */
+export const apkUrl = NATIVE || IOS ? null : 'last-one.apk'
 /** Dans l'APK, la page s'ouvre dans le navigateur du téléphone. */
 export const privacyUrl = (NATIVE ? PUBLIC_APP_URL : '') + 'confidentialite.html'
 export const authReturnUrl = () => (NATIVE ? 'lastone://auth' : location.origin + location.pathname)

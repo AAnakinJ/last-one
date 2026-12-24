@@ -4,7 +4,7 @@ import { ImportError } from '../storage/schema'
 import { Confirm, IconButton } from './bits'
 import { go, useI18n, useMedia } from './hooks'
 import { ACCOUNTS, ApiError } from '../account/api'
-import { NATIVE, privacyUrl } from '../platform'
+import { NATIVE, IOS, apkUrl, privacyUrl } from '../platform'
 import { deleteAccount, restore, signOut, syncNow, saveBackup, setLocale, toast, useStore } from './store'
 
 interface InstallEvent extends Event { prompt(): Promise<unknown> }
@@ -62,7 +62,6 @@ export function Settings() {
     addEventListener('beforeinstallprompt', on)
     return () => removeEventListener('beforeinstallprompt', on)
   }, [])
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   return (
     <main className="page">
       <header className="bar"><IconButton name="back" label={t('back')} onClick={() => go('/')} /><h1>{t('settings')}</h1></header>
@@ -78,7 +77,8 @@ export function Settings() {
         <h2>{t('install')}</h2>
         {standalone ? <p>{t('installed')}</p>
           : canPrompt ? <button type="button" className="btn" onClick={() => { void installEvent?.prompt(); installEvent = null; setCanPrompt(false) }}>{t('install')}</button>
-          : <p>{t(ios ? 'installIos' : 'installOther')}</p>}
+          : <p>{t(IOS ? 'installIos' : 'installOther')}</p>}
+        {apkUrl && <div className="actions start"><a className="btn" href={apkUrl}>{t('getApk')}</a></div>}
       </section>}
       <p className="hint">Last One {__APP_VERSION__}{ACCOUNTS && <> · <a href={privacyUrl} target="_blank" rel="noreferrer">{t('privacyLink')}</a></>}</p>
     </main>

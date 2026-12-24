@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, finishGoogle, startGoogle, type Session } from '../account/api'
 import type { MessageKey } from '../i18n/messages'
-import { privacyUrl } from '../platform'
+import { apkUrl, privacyUrl } from '../platform'
 import { Die } from './bits'
 import { go, useI18n } from './hooks'
 import { LocaleSwitch } from './Settings'
@@ -91,6 +91,7 @@ export function Auth() {
           {mode !== 'signIn' && <button type="button" onClick={() => move('signIn')}>{t('haveAccount')} <b>{t('signIn')}</b></button>}
           {meta.account && <button type="button" onClick={() => go('/', true)}>{t('back')}</button>}
         </div>
+        {apkUrl && <a className="btn small" href={apkUrl}>{t('getApk')}</a>}
         <p className="hint">{t('privacy')} <a href={privacyUrl} target="_blank" rel="noreferrer">{t('privacyLink')}</a></p>
         <LocaleSwitch />
       </div>

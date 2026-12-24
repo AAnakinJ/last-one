@@ -78,7 +78,7 @@ export function Settings() {
         {standalone ? <p>{t('installed')}</p>
           : canPrompt ? <button type="button" className="btn" onClick={() => { void installEvent?.prompt(); installEvent = null; setCanPrompt(false) }}>{t('install')}</button>
           : <p>{t(IOS ? 'installIos' : 'installOther')}</p>}
-        {apkUrl && <div className="actions start"><a className="btn" href={apkUrl} download>{t('getApk')}</a></div>}
+        {apkUrl && <div className="actions start"><a className="btn" href={apkUrl} download="LastOne.apk">{t('getApk')}</a></div>}
       </section>}
       <p className="hint">Last One {__APP_VERSION__}{ACCOUNTS && <> · <a href={privacyUrl} target="_blank" rel="noreferrer">{t('privacyLink')}</a></>}</p>
     </main>

@@ -6,9 +6,11 @@ import { Share } from '@capacitor/share'
 
 /** Vrai dans l'APK, faux dans le navigateur et la PWA. */
 export const NATIVE = Capacitor.isNativePlatform()
-export const PUBLIC_APP_URL = 'https://aanakinj.github.io/last-one/'
+export const PUBLIC_APP_URL = 'https://last-one.a1nakinj.com/'
 /** Base des liens partagés : l'APK n'a pas d'adresse à lui, il pointe vers l'appli en ligne. */
 export const shareBase = () => (NATIVE ? PUBLIC_APP_URL : location.origin + location.pathname)
+/** Dans l'APK, la page s'ouvre dans le navigateur du téléphone. */
+export const privacyUrl = (NATIVE ? PUBLIC_APP_URL : '') + 'confidentialite.html'
 export const authReturnUrl = () => (NATIVE ? 'lastone://auth' : location.origin + location.pathname)
 
 /** Google interdit sa connexion dans une WebView : l'APK passe par le navigateur du téléphone. */

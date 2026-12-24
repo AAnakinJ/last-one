@@ -25,7 +25,7 @@ button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.hint { opacity: .85; font-size: .92rem; }
+.hint { opacity: .85; font-size: .92rem; } .hint a { color: inherit; }
 
 .die { display: block; width: 100%; aspect-ratio: 1; }
 .die-side { fill: var(--ivory-3); } .die-face { fill: var(--ivory); } .pip { fill: var(--ink); } .pip.ace { fill: var(--red); }

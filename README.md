@@ -37,7 +37,7 @@ Incrémenter `SCHEMA_VERSION` dans `src/storage/schema.ts` et ajouter une étape
 
 ## Mise en ligne
 
-Appli : https://aanakinj.github.io/last-one/
+Appli : https://last-one.a1nakinj.com/
 
 Chaque envoi sur `main` lance les tests, puis publie l'appli si tout passe.
 

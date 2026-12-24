@@ -4,7 +4,7 @@ import { ImportError } from '../storage/schema'
 import { Confirm, IconButton } from './bits'
 import { go, useI18n, useMedia } from './hooks'
 import { ACCOUNTS, ApiError } from '../account/api'
-import { NATIVE } from '../platform'
+import { NATIVE, privacyUrl } from '../platform'
 import { deleteAccount, restore, signOut, syncNow, saveBackup, setLocale, toast, useStore } from './store'
 
 interface InstallEvent extends Event { prompt(): Promise<unknown> }
@@ -80,7 +80,7 @@ export function Settings() {
           : canPrompt ? <button type="button" className="btn" onClick={() => { void installEvent?.prompt(); installEvent = null; setCanPrompt(false) }}>{t('install')}</button>
           : <p>{t(ios ? 'installIos' : 'installOther')}</p>}
       </section>}
-      <p className="hint">Last One {__APP_VERSION__}</p>
+      <p className="hint">Last One {__APP_VERSION__}{ACCOUNTS && <> · <a href={privacyUrl} target="_blank" rel="noreferrer">{t('privacyLink')}</a></>}</p>
     </main>
   )
 }

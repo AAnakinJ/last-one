@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError, finishGoogle, startGoogle, type Session } from '../account/api'
 import type { MessageKey } from '../i18n/messages'
+import { privacyUrl } from '../platform'
 import { Die } from './bits'
 import { go, useI18n } from './hooks'
 import { LocaleSwitch } from './Settings'
@@ -24,8 +25,13 @@ export function Auth() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
-  const [offers, setOffers] = useState({ email: true, google: false })
-  useEffect(() => { api<typeof offers>('GET', '/api/config').then(setOffers).catch(e => setError(explain(e))) }, [])
+  /** Connexions proposées par le serveur ; null tant qu'il n'a pas répondu. */
+  const [offers, setOffers] = useState<{ email: boolean; google: boolean } | null>(null)
+  const ask = () => {
+    setError(null)
+    api<{ email: boolean; google: boolean }>('GET', '/api/config').then(setOffers).catch(e => setError(explain(e)))
+  }
+  useEffect(ask, [])
   const move = (m: Mode) => { setMode(m); setError(null); setCode(''); if (m === 'forgot') setPassword('') }
 
   async function submit() {
@@ -55,14 +61,15 @@ export function Auth() {
         <h1>Last One</h1>
         {mode === 'signIn' || mode === 'signUp' ? <p>{t('authIntro')}</p> : <h2>{t(mode === 'verify' ? 'signUp' : 'changePassword')}</h2>}
         {!meta.account && matches.length > 0 && <div className="note"><p>{t('localGames', { n: matches.length })}</p><button type="button" className="btn small" onClick={() => void saveBackup()}>{t('exportJson')}</button></div>}
-        {offers.google && !withCode && mode !== 'forgot' && (
+        {offers?.google && !withCode && mode !== 'forgot' && (
           <>
             <button type="button" className="btn google big" disabled={busy} onClick={() => void startGoogle().catch(e => setError(explain(e)))}><GoogleMark />{t('withGoogle')}</button>
             {offers.email && <p className="or">{t('or')}</p>}
           </>
         )}
         {error && <p className="note" role="alert">{t(error)}</p>}
-        {offers.email && (
+        {!offers && (error ? <button type="button" className="btn primary big" onClick={ask}>{t('retry')}</button> : <p role="status">{t('connecting')}</p>)}
+        {offers?.email && (
           <form onSubmit={e => { e.preventDefault(); void submit() }}>
             {withCode
               ? <>
@@ -80,11 +87,11 @@ export function Auth() {
           </form>
         )}
         <div className="links">
-          {mode === 'signIn' && offers.email && <><button type="button" onClick={() => move('signUp')}>{t('noAccount')} <b>{t('signUp')}</b></button><button type="button" onClick={() => move('forgot')}>{t('forgot')}</button></>}
+          {mode === 'signIn' && offers?.email && <><button type="button" onClick={() => move('signUp')}>{t('noAccount')} <b>{t('signUp')}</b></button><button type="button" onClick={() => move('forgot')}>{t('forgot')}</button></>}
           {mode !== 'signIn' && <button type="button" onClick={() => move('signIn')}>{t('haveAccount')} <b>{t('signIn')}</b></button>}
           {meta.account && <button type="button" onClick={() => go('/', true)}>{t('back')}</button>}
         </div>
-        <p className="hint">{t('privacy')}</p>
+        <p className="hint">{t('privacy')} <a href={privacyUrl} target="_blank" rel="noreferrer">{t('privacyLink')}</a></p>
         <LocaleSwitch />
       </div>
     </main>

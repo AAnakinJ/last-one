@@ -124,3 +124,18 @@ export function checkMatch(raw: Match): Match {
   // Le résultat est recalculé, jamais cru sur parole.
   return { ...raw, config, result: raw.status === 'finished' ? mod.result(raw) : null }
 }
+
+/** Fiche synchronisée : { v, doc }, contrôlée aussi strictement qu'un import. */
+function parseDoc<T extends { id: string }>(schema: v.GenericSchema<unknown, T>, raw: unknown, wantedId: string): T {
+  const { v: version, doc } = parseStrict(v.strictObject({ v: v.number(), doc: v.unknown() }), raw)
+  if (version > SCHEMA_VERSION) throw new ImportError('tooNew')
+  // À la version 2 du format, les fiches d'une version antérieure devront être migrées ici.
+  const out = parseStrict(schema, doc)
+  if (out.id !== wantedId) throw new ImportError('incoherent', 'id')
+  return out
+}
+export const parseMatch = (raw: unknown, id: string): Match => {
+  const m = parseDoc(match, raw, id)
+  return checkMatch({ ...m, config: m.config ?? null })
+}
+export const parsePlayer = (raw: unknown, id: string): Player => parseDoc(player, raw, id)

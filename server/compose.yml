@@ -1,0 +1,11 @@
+services:
+  last-one:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    # Accessible depuis la machine seulement : c'est le proxy HTTPS qui l'expose.
+    ports: ["127.0.0.1:${HOST_PORT:-8787}:8787"]
+    volumes: ["data:/app/data"]
+    mem_limit: 256m
+volumes:
+  data:

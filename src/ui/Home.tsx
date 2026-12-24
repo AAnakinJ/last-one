@@ -68,7 +68,8 @@ export function Home() {
       </nav>
       <div className="below">
         {active.length > 0 && <section><h2>{t('resume')}</h2><MatchList matches={active} showGame /></section>}
-        {unsaved >= 5 && <div className="note"><p>{t('backupReminder', { n: unsaved })}</p><button type="button" className="btn small" onClick={() => void saveBackup()}>{t('exportJson')}</button></div>}
+        {meta.account?.expired && <div className="note"><p>{t('expired')}</p><button type="button" className="btn small" onClick={() => go('/login')}>{t('signIn')}</button></div>}
+        {!meta.account && unsaved >= 5 && <div className="note"><p>{t('backupReminder', { n: unsaved })}</p><button type="button" className="btn small" onClick={() => void saveBackup()}>{t('exportJson')}</button></div>}
       </div>
     </main>
   )

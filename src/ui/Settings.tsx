@@ -3,7 +3,9 @@ import { parseBackup } from '../storage/backup'
 import { ImportError } from '../storage/schema'
 import { Confirm, IconButton } from './bits'
 import { go, useI18n, useMedia } from './hooks'
-import { restore, saveBackup, setLocale, toast, useStore } from './store'
+import { ACCOUNTS, ApiError } from '../account/api'
+import { NATIVE } from '../platform'
+import { deleteAccount, restore, signOut, syncNow, saveBackup, setLocale, toast, useStore } from './store'
 
 interface InstallEvent extends Event { prompt(): Promise<unknown> }
 let installEvent: InstallEvent | null = null
@@ -65,19 +67,53 @@ export function Settings() {
     <main className="page">
       <header className="bar"><IconButton name="back" label={t('back')} onClick={() => go('/')} /><h1>{t('settings')}</h1></header>
       <section><h2>{t('language')}</h2><LocaleSwitch /></section>
+      {ACCOUNTS && meta.account && <AccountSection />}
       <section>
         <h2>{t('backup')}</h2>
-        <p>{t('backupText')}</p>
+        <p>{t(meta.account ? 'backupTextAccount' : 'backupText')}</p>
         <p className="hint">{meta.lastExportAt ? t('lastExport', { date: date(meta.lastExportAt) }) : t('neverExported')}</p>
         <div className="actions start"><button type="button" className="btn primary" onClick={() => void saveBackup()}>{t('exportJson')}</button><RestoreButton /></div>
       </section>
-      <section>
+      {!NATIVE && <section>
         <h2>{t('install')}</h2>
         {standalone ? <p>{t('installed')}</p>
           : canPrompt ? <button type="button" className="btn" onClick={() => { void installEvent?.prompt(); installEvent = null; setCanPrompt(false) }}>{t('install')}</button>
           : <p>{t(ios ? 'installIos' : 'installOther')}</p>}
-      </section>
+      </section>}
       <p className="hint">Last One {__APP_VERSION__}</p>
     </main>
+  )
+}
+
+function AccountSection() {
+  const { t, plural } = useI18n()
+  const { meta, pending, syncing } = useStore()
+  const [ask, setAsk] = useState<'out' | 'delete' | null>(null)
+  const account = meta.account!
+  return (
+    <section>
+      <h2>{t('account')}</h2>
+      <p><b>{account.email}</b></p>
+      <p className="hint" role="status">{account.expired ? t('expired') : syncing ? t('syncing') : pending ? plural('pending', pending) : t('synced')}</p>
+      <div className="actions start">
+        {account.expired && <button type="button" className="btn primary" onClick={() => go('/login')}>{t('signIn')}</button>}
+        {!account.expired && pending > 0 && <button type="button" className="btn" disabled={syncing} onClick={() => void syncNow()}>{t('syncRetry')}</button>}
+        <button type="button" className="btn" onClick={async () => { if (pending) await syncNow(); setAsk('out') }}>{t('signOut')}</button>
+        {!account.expired && <button type="button" className="btn" onClick={() => setAsk('delete')}>{t('deleteAccount')}</button>}
+      </div>
+      {ask === 'out' && <Confirm title={t('confirmSignOut')} text={pending ? t('signOutLoss', { n: pending }) : t('signOutText')} yes={t('signOut')} onClose={() => setAsk(null)}
+        onYes={() => { go('/', true); void signOut() }} />}
+      {ask === 'delete' && <Confirm title={t('confirmDelete')} text={t('deleteText')} yes={t('deleteYes')} onClose={() => setAsk(null)}
+        onYes={async () => {
+          setAsk(null)
+          try {
+            await deleteAccount()
+            go('/', true)
+            toast('deleted')
+          } catch (e) {
+            toast(e instanceof ApiError ? `auth.${e.code}` : 'auth.server')
+          }
+        }} />}
+    </section>
   )
 }

@@ -18,3 +18,13 @@ await Promise.all([
   png(svg(square, 0.78), 512, 'icon-maskable.png'),
   png(svg(square, 0.95), 180, 'apple-touch-icon.png'),
 ])
+
+// Icônes de l'APK
+const res = 'android/app/src/main/res'
+const front = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${art(0.6)}</svg>`
+const out = (s, size, path) => sharp(Buffer.from(s)).resize(size).png().toFile(`${res}/${path}`)
+await Promise.all(Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 }).flatMap(([d, k]) => [
+  out(svg(rounded, 0.95), 48 * k, `mipmap-${d}/ic_launcher.png`),
+  out(svg('<circle cx="256" cy="256" r="256" fill="#0f5a43"/>', 0.72), 48 * k, `mipmap-${d}/ic_launcher_round.png`),
+  out(front, 108 * k, `mipmap-${d}/ic_launcher_foreground.png`),
+]))

@@ -1,17 +1,23 @@
 {
   "name": "last-one",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
+    "build:android": "tsc --noEmit && vite build --mode android --outDir dist-android && cap sync android",
     "preview": "vite preview --port 4173 --strictPort",
     "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/browser": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
     "@fontsource-variable/rubik": "^5.3.1",
     "fflate": "^0.8.4",
     "idb": "^8.0.4",
@@ -22,6 +28,8 @@
     "valibot": "^1.6.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

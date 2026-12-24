@@ -1,3 +1,9 @@
 node_modules
 dist
 .claude
+dist-android
+*.keystore
+*.jks
+server/data
+.env
+/*.apk

@@ -220,3 +220,9 @@ dialog .btn.quiet { background: var(--ivory-2); color: var(--ink); } .btn.strike
 }
 @media (orientation: landscape) and (max-width: 950px) { .land.multi .sheet { --num: 1.2rem; } }
 @media (orientation: landscape) and (min-width: 951px) and (max-width: 1200px) { .land .sheet thead th { height: 72px; } .land .sheet thead th:not(.total) > span:not(.sr, .flat), .land .sheet thead th.sub { font-size: .95rem; } .land.multi .sheet tbody th { font-size: 1rem; } }
+/* Connexion */
+.auth .intro { display: grid; gap: 14px; } .auth .intro > * { margin: 0; } .auth h1 { font-size: 3rem; line-height: 1; } .auth form .btn { margin-top: 18px; }
+.auth .throw { width: min(100%, 300px); margin: auto; } .auth .locale { justify-self: start; }
+.btn.google { background: #fff; color: #1f1f1f; } .or { text-align: center; opacity: .85; }
+.links { display: grid; justify-items: start; } .links button { min-height: 44px; border: 0; background: none; padding: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+@media (orientation: portrait) { .auth .throw { width: 200px; margin: 0; padding: 4% 2%; } }

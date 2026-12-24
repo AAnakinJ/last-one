@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { GameModule, Match } from '../core/types'
 import { moduleOf } from '../modules/registry'
+import { shareBase } from '../platform'
 import { encodeSnapshot } from '../share/qr'
 import { Confirm, Dialog, IconButton } from './bits'
 import { Counter } from './Counter'
@@ -84,7 +85,7 @@ function FinishDialog({ mod, match, onClose }: { mod: GameModule; match: Match; 
 function ShareDialog({ mod, match, onClose }: { mod: GameModule; match: Match; onClose: () => void }) {
   const { t } = useI18n()
   const [now] = useState(Date.now)
-  const code = encodeSnapshot(mod, match, location.origin + location.pathname, now)
+  const code = encodeSnapshot(mod, match, shareBase(), now)
   return (
     <Dialog className="share" title={t('shareTitle')} onClose={onClose}>
       {code.ok

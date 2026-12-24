@@ -3,13 +3,14 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import pkg from './package.json' with { type: 'json' }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Chemins relatifs : l'appli se dépose telle quelle à la racine ou dans un sous-dossier.
   base: './',
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
     react(),
-    VitePWA({
+    // L'APK embarque déjà ses fichiers : un service worker y servirait une ancienne version après mise à jour.
+    mode !== 'android' && VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['apple-touch-icon.png', 'favicon.svg'],
       workbox: {
@@ -37,4 +38,4 @@ export default defineConfig({
     }),
   ],
   test: { include: ['tests/**/*.test.ts'] },
-})
+}))

@@ -31,7 +31,7 @@ export const Icon = ({ name }: { name: keyof typeof PATHS }) => (
   <svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={PATHS[name]} /></svg>
 )
 export const IconButton = ({ name, label, ...rest }: { name: keyof typeof PATHS; label: string; onClick: () => void; disabled?: boolean }) => (
-  <button type="button" className="icon-btn" aria-label={label} title={label} {...rest}><Icon name={name} /></button>
+  <button type="button" className="icon-btn" data-back={name === 'back' || undefined} aria-label={label} title={label} {...rest}><Icon name={name} /></button>
 )
 
 export function Dialog({ title, onClose, children, className = '' }: { title: ReactNode; onClose: () => void; children: ReactNode; className?: string }) {

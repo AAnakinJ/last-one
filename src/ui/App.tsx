@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react'
+import { ACCOUNTS } from '../account/api'
 import { getModule, moduleOf } from '../modules/registry'
 import { decodeSnapshot } from '../share/qr'
 import { ImportError } from '../storage/schema'
+import { Auth, AuthLanding } from './Auth'
 import { Counter } from './Counter'
 import { Grid } from './Grid'
 import { GameScreen, Home, NewMatch, Welcome } from './Home'
@@ -45,8 +47,10 @@ function Screen() {
   if (hash.startsWith('#s=')) return <Snapshot hash={hash} />
   if (phase === 'loading') return null
   if (phase === 'failed') return <main className="page"><p className="note">{t('dbFailed')}</p></main>
-  if (!meta.initializedAt) return <Welcome />
   const [, route, id = ''] = hash.split('/')
+  if (ACCOUNTS && route === 'auth') return <AuthLanding ticket={id} />
+  if (ACCOUNTS && (!meta.account || route === 'login')) return <Auth />
+  if (!meta.initializedAt) return <Welcome />
   if (route === 'm') {
     const match = matches.find(m => m.id === id)
     return match ? <MatchScreen key={id} match={match} /> : <Dead text={t('notFound')} />

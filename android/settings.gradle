@@ -1,0 +1,8 @@
+// Télécharge le JDK 21 demandé par les plugins s'il manque sur la machine.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+include ':app'
+
+apply from: 'capacitor.settings.gradle'

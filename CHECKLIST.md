@@ -43,3 +43,13 @@
 - [ ] Scan caméra d'un QR entre deux téléphones, cas le plus dense compris
 - [ ] Export JSON par la feuille de partage iOS et Android
 - [ ] Lisibilité autour d'une vraie table
+
+## Comptes
+- [T] Codes, mots de passe, limites d'essais, Google (simulé), isolation, suppression
+- [T] Synchronisation : la plus récente gagne, fiches illisibles ignorées
+- [N] Deux navigateurs et le vrai code du serveur : inscription, hors ligne, suppression, session expirée, mot de passe oublié
+- [ ] Installation sur le serveur, vrais e-mails, vrai Google
+
+## APK
+- [N] Émulateur Android 37 : compte, partie, bouton retour, export, retour de Google (simulé)
+- [ ] Vrai téléphone, scan caméra

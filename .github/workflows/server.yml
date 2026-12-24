@@ -1,0 +1,36 @@
+name: Image Docker du serveur
+on:
+  push:
+    paths: [server/**, .github/workflows/server.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci && npm test
+      # Réglages factices : aucun e-mail n'est envoyé. Le port change pour vérifier HOST_PORT.
+      - run: |
+          cp .env.example .env
+          sed -i 's|^SMTP_URL=.*|SMTP_URL=smtp://127.0.0.1:1|; s|^MAIL_FROM=.*|MAIL_FROM=test@example.com|; s|^HOST_PORT=.*|HOST_PORT=8790|' .env
+      - run: docker compose up -d --build --wait --wait-timeout 90
+      - run: curl -fsS http://127.0.0.1:8790/health
+      - name: La base est écrite et la sauvegarde du README fonctionne
+        run: |
+          docker compose exec -T last-one node -e "new (require('node:sqlite').DatabaseSync)('/app/data/last-one.db').exec(\"VACUUM INTO '/app/data/copie.db'\")"
+          docker compose cp last-one:/app/data/copie.db ./copie.db
+          test -s copie.db
+      - name: Les données survivent à la recréation du conteneur
+        run: |
+          docker compose up -d --force-recreate --wait --wait-timeout 90
+          docker compose exec -T last-one test -s /app/data/copie.db
+      - if: failure()
+        run: docker compose logs

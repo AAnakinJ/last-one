@@ -1,0 +1,7 @@
+{
+  "appId": "io.github.aanakinj.lastone",
+  "appName": "Last One",
+  "webDir": "dist-android",
+  "backgroundColor": "#0f5a43",
+  "plugins": { "SystemBars": { "style": "DARK" } }
+}

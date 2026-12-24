@@ -40,6 +40,9 @@ describe('421', () => {
     expect(wins([g1, g2, g3, start(g421, 'A', 'B')])).toEqual({ A: [3, 3], B: [1, 3] })
     expect(wins([play(g421, g1, set(r(1, 's1'), 99)), g2, g3])).toEqual({ A: [2, 3], B: [2, 3] })
     expect(wins([g2])).toEqual({ A: [1, 1], B: [1, 1] })
+    // Même prénom créé sur un autre téléphone : une seule ligne.
+    const other = { ...g3, id: 'g4', seats: g3.seats.map(s => ({ ...s, playerId: `x-${s.name}`, name: s.name.toLowerCase() })) }
+    expect(wins([g3, other])).toEqual({ A: [2, 2], B: [0, 2] })
     expect(leaderboard('yams', [g1], players)).toEqual([])
   })
 })

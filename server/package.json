@@ -1,0 +1,16 @@
+{
+  "name": "last-one-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "nodemailer": "^11.1.0"
+  }
+}

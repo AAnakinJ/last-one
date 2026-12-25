@@ -167,3 +167,70 @@ test('CORS réservé à l’appli', async () => {
   assert.equal(await from('https://appli.test'), 'https://appli.test')
   assert.equal(await from('https://pirate.test'), null)
 })
+
+const game = (more: object = {}) => ({ v: 1, doc: { id: 'm1', gameId: 'yams', rulesVersion: 1, config: {}, createdAt: 1, status: 'active', seats: [{ id: 's0', playerId: 'p1', name: 'Léa' }], entries: {}, ...more } })
+const shared = async () => {
+  const s = await signup()
+  await call('POST', '/api/sync', { since: 0, changes: [doc('match:m1', 5, game())] }, s.token)
+  return { s, token: (await call('POST', '/api/share', { matchId: 'm1' }, s.token)).token as string }
+}
+const live = (token: string, rev = 0, body?: unknown, as?: string) => call('POST', '/api/live', { token, rev, body }, as, '9.9.9.9')
+
+test('partage : un invité sans compte lit et modifie, le propriétaire le reçoit', async () => {
+  const { s, token } = await shared()
+  const seen = await live(token)
+  assert.deepEqual([seen.status, seen.owner, seen.body], [200, false, game()])
+  assert.equal((await live(token, seen.rev)).body, null, 'rien de neuf')
+  const next = game({ entries: { a: 1 } })
+  const w = await live(token, seen.rev, next)
+  assert.equal(w.saved, true)
+  assert.equal((await live(token, 0, undefined, s.token)).owner, true)
+  const sync = await call('POST', '/api/sync', { since: seen.rev, changes: [] }, s.token)
+  assert.deepEqual(sync.changes, [{ key: 'match:m1', at: w.at, body: next }])
+  assert.deepEqual(sync.shares, [{ matchId: 'm1', token }])
+  assert.equal((await call('POST', '/api/share', { matchId: 'm1' }, s.token)).token, token, 'même QR code')
+})
+test('partage : deux saisies en même temps, la seconde reçoit la première au lieu de l’écraser', async () => {
+  const { token } = await shared()
+  const { rev } = await live(token)
+  await live(token, rev, game({ entries: { a: 1 } }))
+  const late = await live(token, rev, game({ entries: { b: 2 } }))
+  assert.deepEqual([late.saved, late.body.doc.entries], [false, { a: 1 }])
+  assert.equal((await live(token, late.rev, game({ entries: { a: 1, b: 2 } }))).saved, true)
+})
+test('partage : terminée, la partie n’est plus modifiable que par son propriétaire', async () => {
+  const { s, token } = await shared()
+  const { rev } = await live(token)
+  const end = await live(token, rev, game({ status: 'finished' }))
+  assert.equal(end.saved, true)
+  assert.equal((await live(token, end.rev, game({ status: 'active' }))).saved, false)
+  assert.equal((await live(token, end.rev, game({ status: 'finished', title: 'x' }), s.token)).saved, true)
+})
+test('partage : un invité ne peut changer ni les joueurs, ni le jeu, ni une autre fiche', async () => {
+  const { token } = await shared()
+  const { rev } = await live(token)
+  for (const bad of [game({ id: 'm2' }), game({ seats: [] }), game({ gameId: '421' }), game({ createdAt: 2 }), { v: 1 }, null, 'x', { v: 'x', doc: game().doc }]) assert.equal((await live(token, rev, bad)).status, 400)
+  assert.equal((await live(token, -1)).status, 400)
+  assert.equal((await live(token, rev, game({ entries: 'x'.repeat(600_000) }))).status, 413)
+  assert.equal((await live(token)).rev, rev)
+})
+test('partage : arrêt, suppression, expiration, comptes séparés', async () => {
+  const { s, token } = await shared()
+  const b = await signup('bob@exemple.fr')
+  assert.equal((await call('POST', '/api/share', { matchId: 'm1' }, b.token)).status, 404)
+  assert.equal((await call('POST', '/api/share', { matchId: 'm1' })).status, 401)
+  await call('POST', '/api/unshare', { matchId: 'm1' }, b.token)
+  assert.equal((await live(token)).status, 200)
+  await call('POST', '/api/unshare', { matchId: 'm1' }, s.token)
+  assert.deepEqual([(await live(token)).status, (await live(token)).error], [404, 'gone'])
+  const second = (await call('POST', '/api/share', { matchId: 'm1' }, s.token)).token
+  assert.notEqual(second, token)
+  clock += 31 * 86_400_000
+  assert.equal((await live(second)).error, 'gone')
+  const third = (await call('POST', '/api/share', { matchId: 'm1' }, s.token)).token
+  assert.notEqual(third, second)
+  await call('POST', '/api/sync', { since: 0, changes: [{ key: 'match:m1', at: clock, body: null }] }, s.token)
+  assert.equal((await live(third)).error, 'gone')
+  assert.equal((await live('x'.repeat(43))).error, 'gone')
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM shares').get()!.n, 0)
+})

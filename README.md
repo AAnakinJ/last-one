@@ -17,8 +17,8 @@ npm run preview    # sert dist/ sur le port 4173
 - `src/core` : types, moteur (saisie, annulation, fin de partie), palmarès. Ne connaît aucun jeu.
 - `src/modules` : un fichier par jeu, plus `registry.ts`.
 - `src/storage` : IndexedDB, schéma strict, migrations, sauvegarde JSON.
-- `src/share` : instantané QR.
-- `src/account` : connexion et synchronisation ; la modification la plus récente gagne.
+- `src/share` : instantané QR (sans réseau) et copie d'une partie partagée dans ses propres parties.
+- `src/account` : connexion et synchronisation ; la modification la plus récente gagne. `live.ts` : partie partagée en direct ; chaque saisie est rejouée sur le dernier état du serveur, donc deux saisies simultanées sont gardées.
 - `server` : serveur de comptes, à héberger soi-même.
 - `android` : projet Capacitor de l'APK.
 - `src/ui`, `src/i18n` : écrans et textes FR/EN.

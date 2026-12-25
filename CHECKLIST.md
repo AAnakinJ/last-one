@@ -50,6 +50,13 @@
 - [N] Deux navigateurs et le vrai code du serveur : inscription, hors ligne, suppression, session expirée, mot de passe oublié
 - [ ] Installation sur le serveur, vrais e-mails, vrai Google
 
+## Partage en direct
+- [T] Saisies simultanées gardées, hors ligne puis renvoi, réponse perdue, annulation, partie terminée, arrêt, expiration
+- [T] Un invité ne change ni les joueurs, ni le jeu, ni une partie terminée
+- [T] Copie dans ses parties, QR code hors ligne compris
+- [N] Deux navigateurs et le vrai code du serveur : invité sans compte, coupure, fin, connexion puis ajout, arrêt du partage
+- [ ] Deux vrais téléphones, avec le vrai serveur et Google
+
 ## APK
 - [N] Émulateur Android 37 : compte, partie, bouton retour, export, retour de Google (simulé)
 - [ ] Vrai téléphone, scan caméra

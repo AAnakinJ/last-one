@@ -4,7 +4,7 @@ const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/,
 /** Sans serveur configuré à la compilation, l'appli fonctionne sans compte. */
 export const ACCOUNTS = API !== ''
 
-const CODES = ['badEmail', 'weakPassword', 'badLogin', 'badCode', 'tooMany', 'signedOut', 'quota', 'offline', 'server'] as const
+const CODES = ['badEmail', 'weakPassword', 'badLogin', 'badCode', 'tooMany', 'signedOut', 'quota', 'gone', 'offline', 'server'] as const
 export type ApiCode = (typeof CODES)[number]
 export class ApiError extends Error {
   constructor(readonly code: ApiCode) { super(code) }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { leaderboard } from '../core/leaderboard'
 import type { GameModule, Match } from '../core/types'
-import { MODULES, moduleOf } from '../modules/registry'
+import { getModule, MODULES, moduleOf } from '../modules/registry'
 import { Die, Icon, IconButton } from './bits'
 import { go, useI18n } from './hooks'
 import { Verdict } from './MatchScreen'
@@ -47,8 +47,8 @@ export function Welcome() {
 }
 
 export function Home() {
-  const { t, g } = useI18n()
-  const { matches, meta } = useStore()
+  const { t, g, list } = useI18n()
+  const { matches, meta, joined } = useStore()
   const active = matches.filter(m => m.status === 'active').sort(latest)
   const unsaved = matches.filter(m => m.finishedAt && m.finishedAt > (meta.lastExportAt ?? 0)).length
   return (
@@ -68,6 +68,12 @@ export function Home() {
       </nav>
       <div className="below">
         {active.length > 0 && <section><h2>{t('resume')}</h2><MatchList matches={active} showGame /></section>}
+        {joined.length > 0 && <section><h2>{t('joined')}</h2><ul className="matches">
+          {joined.map(j => {
+            const mod = getModule(j.gameId)
+            return mod && <li key={j.token}><button type="button" onClick={() => go(`l=${j.token}`)}><Die n={mod.emblem[0]!} /><span><b>{list(j.names)}</b><small>{g(mod, 'name')}</small></span></button></li>
+          })}
+        </ul></section>}
         {meta.account?.expired && <div className="note"><p>{t('expired')}</p><button type="button" className="btn small" onClick={() => go('/login')}>{t('signIn')}</button></div>}
         {!meta.account && unsaved >= 5 && <div className="note"><p>{t('backupReminder', { n: unsaved })}</p><button type="button" className="btn small" onClick={() => void saveBackup()}>{t('exportJson')}</button></div>}
       </div>

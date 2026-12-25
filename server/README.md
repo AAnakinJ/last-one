@@ -39,6 +39,10 @@ Vérifier : `https://last-one.exemple.fr/health` doit répondre `{"ok":true}`.
 
 Sans cette adresse, l'appli se compile sans compte.
 
+## Partage en direct
+
+Un QR code contient un jeton (table `shares`) qui pointe vers une fiche du compte. `/api/live` la lit et l'écrit sans compte ; une écriture n'est acceptée que sur la dernière révision. Mettre le serveur à jour avant l'appli.
+
 ## Sauvegarder la base
 
 ```

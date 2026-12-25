@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { takeNext } from '../account/shared'
 import { api, ApiError, finishGoogle, startGoogle, type Session } from '../account/api'
 import type { MessageKey } from '../i18n/messages'
 import { apkUrl, privacyUrl } from '../platform'
@@ -11,7 +12,7 @@ const explain = (e: unknown): MessageKey => (e instanceof ApiError ? `auth.${e.c
 
 async function enter(session: Session) {
   if ((await signIn(session)) === 'otherAccount') return toast('auth.otherAccount')
-  go('/', true)
+  go(takeNext(), true)
 }
 
 type Mode = 'signIn' | 'signUp' | 'verify' | 'forgot' | 'reset'
@@ -122,7 +123,7 @@ export function AuthLanding({ ticket }: { ticket: string }) {
           await enter(await finishGoogle(ticket))
         } catch (e) {
           toast(e ? explain(e) : 'auth.cancelled')
-          go('/', true)
+          go(takeNext(), true)
         } finally {
           landing = null
         }

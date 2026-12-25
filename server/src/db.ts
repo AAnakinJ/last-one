@@ -47,6 +47,14 @@ export function openDb(path: string) {
       PRIMARY KEY (user_id, key)
     ) STRICT, WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS docs_rev ON docs(user_id, rev);
+    -- Partie partagée par QR code : qui a le jeton lit et modifie la fiche du compte.
+    CREATE TABLE IF NOT EXISTS shares (
+      token TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      match_id TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      UNIQUE (user_id, match_id)
+    ) STRICT;
   `)
   return db
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { liveToken } from '../account/live'
 import { decodeSnapshot } from '../share/qr'
 import { ImportError } from '../storage/schema'
 import { IconButton } from './bits'
@@ -36,7 +37,7 @@ export function Scan() {
             const hit = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data
             if (hit && hit !== refused) {
               try {
-                decodeSnapshot(hit)
+                if (!liveToken(hit)) decodeSnapshot(hit)
                 return go(hit.slice(hit.indexOf('#') + 1), true)
               } catch (e) {
                 refused = hit

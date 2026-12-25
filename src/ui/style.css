@@ -111,6 +111,10 @@ input:not([type=checkbox], [type=file]) { min-height: 50px; width: 100%; border:
 .sheet .total.lead { background: var(--brass); color: var(--ink); }
 .sheet .die { margin: auto; }
 
+.live-bar { display: flex; align-items: center; gap: 8px; padding: 4px var(--gap); background: var(--felt-edge); font-size: .9rem; }
+.live-bar i { width: 10px; height: 10px; border-radius: 50%; background: #5fd38d; flex: none; } .live-bar.off i { background: var(--brass); }
+.adopt { padding: 10px var(--gap) calc(12px + env(safe-area-inset-bottom)); background: var(--felt-edge); display: grid; gap: 8px; }
+
 /* Portrait : feuille de marque verticale, total collé en bas */
 .port .sheet { --num: clamp(1.35rem, min(6vw, 3.6vh), 2.6rem); padding-bottom: env(safe-area-inset-bottom); }
 .port .sheet tr { height: 40px; } .port .sheet .cell { min-width: 58px; } .port.multi .sheet .cell { min-width: 0; }

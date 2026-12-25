@@ -17,6 +17,8 @@ export interface SyncReply {
   rev: number
   more: boolean
   changes: Change[]
+  /** Parties du compte partagées en ce moment ; absent d'un serveur plus ancien. */
+  shares?: { matchId: string; token: string }[]
 }
 export interface Docs {
   matches: Match[]

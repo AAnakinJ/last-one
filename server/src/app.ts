@@ -12,6 +12,7 @@ const MAX_BODY = 4 * 1024 * 1024
 const MAX_DOC = 512 * 1024
 const MAX_USER_BYTES = 50 * 1024 * 1024
 const PAGE = 200
+const SHARE_MS = 30 * DAY
 
 class Fail extends Error {
   readonly status: number
@@ -47,6 +48,13 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
   const getDoc = q<{ at: number }>('SELECT at FROM docs WHERE user_id = ? AND key = ?')
   const putDoc = q('INSERT OR REPLACE INTO docs (user_id, key, at, rev, body) VALUES (?, ?, ?, ?, ?)')
   const docsSince = q<{ key: string; at: number; rev: number; body: string | null }>('SELECT key, at, rev, body FROM docs WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT ?')
+  const getFullDoc = q<{ at: number; rev: number; body: string | null }>('SELECT at, rev, body FROM docs WHERE user_id = ? AND key = ?')
+  const getShare = q<{ user_id: string; match_id: string }>('SELECT user_id, match_id FROM shares WHERE token = ? AND expires_at > ?')
+  const shareOf = q<{ token: string }>('SELECT token FROM shares WHERE user_id = ? AND match_id = ?')
+  const sharesOf = q<{ matchId: string; token: string }>('SELECT match_id AS matchId, token FROM shares WHERE user_id = ? AND expires_at > ?')
+  const putShare = q('INSERT OR REPLACE INTO shares (token, user_id, match_id, expires_at) VALUES (?, ?, ?, ?)')
+  const dropShare = q('DELETE FROM shares WHERE user_id = ? AND match_id = ?')
+  const setRev = q('UPDATE users SET rev = ? WHERE id = ?')
   const usedBytes = q<{ n: number }>('SELECT COALESCE(SUM(LENGTH(body)), 0) AS n FROM docs WHERE user_id = ?')
 
   function transaction<T>(job: () => T): T {
@@ -72,7 +80,7 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
   const cleaner = setInterval(() => {
     const t = now()
     for (const [k, h] of hits) if (h.until < t) hits.delete(k)
-    for (const table of ['codes', 'sessions', 'oauth']) db.prepare(`DELETE FROM ${table} WHERE expires_at < ?`).run(t)
+    for (const table of ['codes', 'sessions', 'oauth', 'shares']) db.prepare(`DELETE FROM ${table} WHERE expires_at < ?`).run(t)
   }, 10 * MIN)
   cleaner.unref()
 
@@ -89,6 +97,16 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
   const newPassword = (v: unknown) => {
     if (typeof v !== 'string' || v.length < 8 || v.length > 200) throw new Fail(400, 'weakPassword')
     return v
+  }
+  const matchId = (v: unknown) => {
+    if (!/^[\w-]{1,64}$/.test(str(v, 64))) throw new Fail(400, 'badRequest')
+    return v as string
+  }
+  /** Fiche { v, doc } envoyée par un invité : il change les cases, le titre et la fin, jamais la partie elle-même. */
+  function sameMatch(oldText: string, next: any) {
+    const old = JSON.parse(oldText)?.doc
+    const fixed = (d: any) => JSON.stringify([d?.id, d?.gameId, d?.rulesVersion, d?.config, d?.createdAt, d?.seats?.map((s: any) => [s?.id, s?.playerId, s?.name])])
+    return Number.isSafeInteger(next?.v) && typeof next.doc === 'object' && next.doc !== null && Array.isArray(next.doc.seats) && fixed(old) === fixed(next.doc)
   }
   const localeOf = (v: unknown) => (v === 'en' ? 'en' : 'fr')
 
@@ -113,7 +131,7 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
     return row
   }
 
-  type Ctx = { body: Record<string, unknown>; ip: string; url: URL; user: () => User & { token: string } }
+  type Ctx = { body: Record<string, unknown>; ip: string; url: URL; user: () => User & { token: string }; guest: () => string | null }
   const routes: Record<string, (c: Ctx) => unknown> = {
     'GET /health': () => ({ ok: true }),
     'GET /api/config': () => ({ email: Boolean(mail), google: Boolean(google) }),
@@ -204,8 +222,9 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
           const old = getDoc.get(u.id, c.key)
           if (old && old.at >= c.at) continue
           putDoc.run(u.id, c.key, c.at, ++rev, c.text)
+          if (c.text === null && c.key.startsWith('match:')) dropShare.run(u.id, c.key.slice(6))
         }
-        db.prepare('UPDATE users SET rev = ? WHERE id = ?').run(rev, u.id)
+        setRev.run(rev, u.id)
         if (clean.length && usedBytes.get(u.id)!.n > MAX_USER_BYTES) throw new Fail(413, 'quota')
         const rows = docsSince.all(u.id, since, PAGE)
         return {
@@ -214,7 +233,53 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
           rev: rows.at(-1)?.rev ?? rev,
           more: rows.length === PAGE,
           changes: rows.map(r => ({ key: r.key, at: r.at, body: r.body === null ? null : JSON.parse(r.body) })),
+          shares: sharesOf.all(u.id, now()),
         }
+      })
+    },
+
+    // ---- partage en direct
+    'POST /api/share': ({ body, user }) => {
+      const u = user(), id = matchId(body.matchId)
+      limit(`share:${u.id}`, 100, 60 * MIN)
+      return transaction(() => {
+        if (!getFullDoc.get(u.id, `match:${id}`)?.body) throw new Fail(404, 'gone')
+        const old = shareOf.get(u.id, id)?.token
+        // Un partage expiré ne reprend pas vie : les anciens QR codes restent sans effet.
+        const token = old && getShare.get(old, now()) ? old : randomToken()
+        putShare.run(token, u.id, id, now() + SHARE_MS)
+        return { token }
+      })
+    },
+    'POST /api/unshare': ({ body, user }) => { dropShare.run(user().id, matchId(body.matchId)); return { ok: true } },
+    /**
+     * Lit la partie, ou l'écrit si `body` est fourni. L'écriture n'est acceptée que sur la dernière révision :
+     * sinon l'appli reçoit l'état actuel et y rejoue sa saisie.
+     */
+    'POST /api/live': ({ body, ip, guest }) => {
+      limit(`live:${ip}`, 9000, 10 * MIN)
+      const token = str(body.token, 43, 43), text = body.body === undefined ? null : JSON.stringify(body.body)
+      if (!Number.isSafeInteger(body.rev) || (body.rev as number) < 0) throw new Fail(400, 'badRequest')
+      if (text && text.length > MAX_DOC) throw new Fail(413, 'tooBig')
+      return transaction(() => {
+        const share = getShare.get(token, now())
+        const key = `match:${share?.match_id}`
+        const doc = share && getFullDoc.get(share.user_id, key)
+        if (!doc?.body) throw new Fail(404, 'gone')
+        const owner = guest() === share!.user_id
+        const about = { id: share!.match_id, owner }
+        const current = () => ({ ...about, saved: false, rev: doc.rev, at: doc.at, body: doc.rev === body.rev ? null : JSON.parse(doc.body!) })
+        if (!text) return current()
+        if (!sameMatch(doc.body, body.body)) throw new Fail(400, 'badRequest')
+        // Une partie terminée n'est plus modifiable que par son propriétaire.
+        if (doc.rev !== body.rev || (!owner && JSON.parse(doc.body).doc.status === 'finished')) return current()
+        const rev = (db.prepare('SELECT rev FROM users WHERE id = ?').get(share!.user_id)!.rev as number) + 1
+        const at = Math.max(now(), doc.at + 1)
+        putDoc.run(share!.user_id, key, at, rev, text)
+        setRev.run(rev, share!.user_id)
+        putShare.run(token, share!.user_id, share!.match_id, now() + SHARE_MS)
+        if (usedBytes.get(share!.user_id)!.n > MAX_USER_BYTES) throw new Fail(413, 'quota')
+        return { ...about, saved: true, rev, at, body: null }
       })
     },
   }
@@ -303,7 +368,9 @@ export function createApp({ config, db, mail, google, now = Date.now }: Deps) {
       if (s.expires_at < now() + SESSION_MS - 7 * DAY) db.prepare('UPDATE sessions SET expires_at = ? WHERE token = ?').run(now() + SESSION_MS, s.token)
       return s
     }
-    const out = await route({ body: await readBody(req), ip, url, user })
+    /** Compte de l'appelant s'il en a un : une partie partagée s'ouvre aussi sans compte. */
+    const guest = () => { try { return user().id } catch { return null } }
+    const out = await route({ body: await readBody(req), ip, url, user, guest })
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out))
   }
 

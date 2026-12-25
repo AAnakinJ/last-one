@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { ACCOUNTS } from '../account/api'
+import { liveToken } from '../account/live'
 import { getModule, moduleOf } from '../modules/registry'
 import { decodeSnapshot } from '../share/qr'
 import { ImportError } from '../storage/schema'
@@ -8,7 +9,7 @@ import { Counter } from './Counter'
 import { Grid } from './Grid'
 import { GameScreen, Home, NewMatch, Welcome } from './Home'
 import { go, useHash, useI18n } from './hooks'
-import { MatchScreen } from './MatchScreen'
+import { AddToMine, LiveScreen, MatchScreen } from './MatchScreen'
 import { Scan } from './Scan'
 import { Settings } from './Settings'
 import { useStore } from './store'
@@ -30,11 +31,12 @@ function Snapshot({ hash }: { hash: string }) {
       <header className="bar"><h1>{match.title ?? g(mod, 'name')}</h1><button type="button" className="btn small" onClick={() => go('/')}>{t('openHome')}</button></header>
       <p className="verdict"><strong>{t('snapshot')}</strong><span>{t('snapshotAt', { date: date(takenAt) })}</span></p>
       {mod.scoring === 'grid' ? <Grid mod={mod} match={match} /> : <Counter mod={mod} match={match} />}
+      {match.status === 'finished' && <AddToMine match={match} token={null} />}
     </main>
   )
 }
 
-function Dead({ text }: { text: string }) {
+export function Dead({ text }: { text: string }) {
   const { t } = useI18n()
   return <main className="page"><p className="note">{text}</p><button type="button" className="btn primary" onClick={() => go('/', true)}>{t('openHome')}</button></main>
 }
@@ -46,6 +48,8 @@ function Screen() {
   // Un tableau partagé s'ouvre même sur un téléphone qui n'a jamais lancé l'appli.
   if (hash.startsWith('#s=')) return <Snapshot hash={hash} />
   if (phase === 'loading') return null
+  const live = liveToken(hash)
+  if (ACCOUNTS && live) return <LiveScreen key={live} token={live} />
   if (phase === 'failed') return <main className="page"><p className="note">{t('dbFailed')}</p></main>
   const [, route, id = ''] = hash.split('/')
   if (ACCOUNTS && route === 'auth') return <AuthLanding ticket={id} />

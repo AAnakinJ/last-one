@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { ACCOUNTS, api, ApiError, type Session } from '../account/api'
+import type { LiveView } from '../account/live'
+import { readShared, rememberJoined, writeShared, type Joined } from '../account/shared'
 import { matchKey, merge, nextBatch, playerKey, stamp, type SyncRecord, type SyncReply } from '../account/sync'
 import { applyAction, createMatch, finishMatch, undo } from '../core/engine'
 import type { EntryAction, Locale, Match, Player, Reason } from '../core/types'
 import { moduleOf } from '../modules/registry'
 import { NATIVE, shareNativeFile } from '../platform'
+import { rebuildJournal, seatPlayers, snapshotId } from '../share/adopt'
 import { exportBackup } from '../storage/backup'
 import { Storage, type Account, type Loaded } from '../storage/db'
 import type { BackupData } from '../storage/schema'
@@ -16,10 +19,14 @@ interface State extends Omit<Loaded, 'sync'> {
   syncing: boolean
   phase: 'loading' | 'ready' | 'failed'
   toast: MessageKey | null
+  /** Mes parties partagées en direct : identifiant de partie, jeton. */
+  shares: Record<string, string>
+  /** Parties des autres, ouvertes par QR code. */
+  joined: Joined[]
 }
 
 let state: State = {
-  phase: 'loading', toast: null, pending: 0, syncing: false, matches: [], players: [], settings: { locale: 'fr' }, meta: { initializedAt: null, lastExportAt: null, account: null },
+  phase: 'loading', toast: null, shares: readShared().mine, joined: readShared().joined, pending: 0, syncing: false, matches: [], players: [], settings: { locale: 'fr' }, meta: { initializedAt: null, lastExportAt: null, account: null },
 }
 let records = new Map<string, SyncRecord>()
 const countPending = () => [...records.values()].filter(r => r.dirty).length
@@ -82,17 +89,24 @@ export function markInitialized() {
 /** Un nom déjà connu, à la casse près, désigne toujours le même joueur. */
 export function startMatch(gameId: string, names: string[]): string {
   const now = Date.now()
-  const created: Player[] = []
-  const seated = names.map(name => {
-    const known = state.players.find(p => p.name.toLocaleLowerCase() === name.toLocaleLowerCase())
-    if (known) return known
-    const p = { id: crypto.randomUUID(), name, createdAt: now, archived: false }
-    created.push(p)
-    return p
-  })
+  const { seated, created } = seatPlayers(names, state.players, now, () => crypto.randomUUID())
   const match = createMatch(moduleOf({ gameId }), seated, crypto.randomUUID(), now)
   putMatch(match, created)
   return match.id
+}
+
+/** Copie dans mes parties une partie terminée partagée par quelqu'un d'autre ; `token` : null pour un QR code hors ligne. Rend son identifiant. */
+export async function adopt(source: Match, token: string | null): Promise<string> {
+  const now = Date.now()
+  // Même identifiant que l'originale : on ne l'ajoute jamais deux fois.
+  const id = token ? source.id : await snapshotId(source)
+  if (state.joined.some(j => j.token === token)) setJoined(state.joined.filter(j => j.token !== token))
+  if (find(id)) return id
+  const { seated, created } = seatPlayers(source.seats.map(s => s.name), state.players, now, () => crypto.randomUUID())
+  const full = token ? source : rebuildJournal(source, source.createdAt)
+  putMatch({ ...full, id, updatedAt: now, seats: full.seats.map((s, i) => ({ ...s, playerId: seated[i]!.id })) }, created)
+  if (!state.meta.initializedAt) markInitialized()
+  return id
 }
 
 export function act(id: string, action: EntryAction): Reason | null {
@@ -115,6 +129,7 @@ export function finish(id: string, title: string) {
 export function removeMatch(id: string) {
   update({ matches: state.matches.filter(m => m.id !== id) })
   persist(storage.write({ removed: [matchKey(id)], sync: touch([matchKey(id)]) }))
+  setShares(others(id))
 }
 export function setLocale(locale: Locale) {
   update({ settings: { locale } })
@@ -173,6 +188,73 @@ export async function restore({ exportedAt, ...data }: BackupData & { exportedAt
   toast('imported')
 }
 
+// ---- partage en direct
+
+export const sessionToken = () => (state.meta.account && !state.meta.account.expired ? state.meta.account.token : undefined)
+const others = (matchId: string) => Object.fromEntries(Object.entries(state.shares).filter(([id]) => id !== matchId))
+let shareEdits = 0
+function setShares(shares: Record<string, string>) {
+  shareEdits++
+  if (JSON.stringify(shares) === JSON.stringify(state.shares)) return
+  update({ shares })
+  writeShared({ mine: shares })
+}
+function setJoined(joined: Joined[]) {
+  update({ joined })
+  writeShared({ joined })
+}
+
+/** Ouvre la partie en direct. Faux sans compte ou sans Internet : le QR code reste alors une photo. */
+export async function share(matchId: string): Promise<boolean> {
+  const session = sessionToken()
+  if (!ACCOUNTS || !session || !(await syncNow())) return false
+  try {
+    const { token } = await api<{ token: string }>('POST', '/api/share', { matchId }, session)
+    setShares({ ...state.shares, [matchId]: token })
+    return true
+  } catch {
+    return false
+  }
+}
+export async function unshare(matchId: string): Promise<boolean> {
+  try {
+    await api('POST', '/api/unshare', { matchId }, sessionToken())
+  } catch {
+    toast('auth.offline')
+    return false
+  }
+  setShares(others(matchId))
+  // La version de cet appareil redevient la seule à suivre.
+  const match = find(matchId)
+  if (match) putMatch({ ...match, updatedAt: Date.now() })
+  return true
+}
+
+export const liveRefused = (reason: Reason) => toast(`reason.${reason}`)
+/** Reçoit chaque changement d'une partie en direct, la mienne ou celle d'un autre. */
+export function liveChanged(token: string, view: LiveView, at: number | null) {
+  const mine = Object.entries(state.shares).find(([, t]) => t === token)?.[0]
+  if (!mine) {
+    if (view.status === 'gone') setJoined(state.joined.filter(j => j.token !== token))
+    else if (view.match && view.status === 'live' && !view.owner && !find(view.match.id) && !state.joined.some(j => j.token === token)) setJoined(rememberJoined(state.joined, token, view.match, Date.now()))
+    return
+  }
+  if (state.phase !== 'ready') return
+  const old = find(mine)
+  if (view.status === 'gone') {
+    setShares(others(mine))
+    if (old && view.match && view.match.journal !== old.journal && JSON.stringify(view.match) !== JSON.stringify(old)) putMatch(view.match)
+    return void scheduleSync(0)
+  }
+  // Partie supprimée ici, ou rien de neuf.
+  if (!old || !view.match || JSON.stringify(old) === JSON.stringify(view.match)) return
+  update({ matches: [...state.matches.filter(m => m.id !== mine), view.match] })
+  // Le serveur l'a déjà : rien à renvoyer par la synchronisation.
+  const sync = at === null ? [] : [{ key: matchKey(mine), at, dirty: false }]
+  sync.forEach(r => records.set(r.key, r))
+  persist(storage.write({ matches: [view.match], sync }))
+}
+
 // ---- compte et synchronisation
 
 const setAccount = (account: Account) => update({ meta: { ...state.meta, account } })
@@ -209,6 +291,7 @@ async function runSync(): Promise<boolean> {
     for (;;) {
       const account = state.meta.account!
       const sent = nextBatch(records.values(), state)
+      const edits = shareEdits
       const reply = await api<SyncReply>('POST', '/api/sync', { since: account.rev, changes: sent }, account.token)
       // Déconnexion pendant l'envoi : la réponse ne concerne plus cet appareil.
       if (state.meta.account?.id !== id) return false
@@ -221,6 +304,8 @@ async function runSync(): Promise<boolean> {
         await storage.write({ sync: marked, account: next })
         continue
       }
+      // Un partage lancé ou arrêté pendant l'envoi est plus récent que cette réponse.
+      if (reply.shares && edits === shareEdits) setShares(Object.fromEntries(reply.shares.map(s => [s.matchId, s.token])))
       const got = merge(reply.changes, records)
       const fresh = new Set(got.records.map(r => r.key))
       // Envoyé et inchangé depuis : c'est enregistré, même si la réponse ne le répète pas.
@@ -273,7 +358,8 @@ async function leave() {
   clearTimeout(syncTimer)
   await storage.wipe()
   records = new Map()
-  update({ matches: [], players: [], pending: 0, meta: { initializedAt: null, lastExportAt: null, account: null } })
+  writeShared({ mine: {}, joined: [], pending: {} })
+  update({ matches: [], players: [], pending: 0, shares: {}, joined: [], meta: { initializedAt: null, lastExportAt: null, account: null } })
 }
 export async function signOut() {
   const token = state.meta.account?.token

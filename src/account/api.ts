@@ -22,7 +22,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, bo
       method,
       headers: { ...(body !== undefined && { 'Content-Type': 'application/json' }), ...(token && { Authorization: `Bearer ${token}` }) },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout?.(20_000),
     })
   } catch {
     throw new ApiError('offline')

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ACCOUNTS } from '../account/api'
+import { ACCOUNTS, type ApiCode } from '../account/api'
 import { liveUrl, type LiveGame, type LiveView } from '../account/live'
 import { returnHere } from '../account/shared'
 import type { EntryAction, GameModule, Match, Reason } from '../core/types'
@@ -173,7 +173,12 @@ function ShareDialog({ mod, match, token, mine, onClose }: { mod: GameModule; ma
   const canLive = mine && ACCOUNTS && meta.account !== null
   const [trying, setTrying] = useState(canLive && !token)
   const [stopping, setStopping] = useState(false)
-  useEffect(() => { if (trying) void share(match.id).finally(() => setTrying(false)) }, [])
+  const [why, setWhy] = useState<ApiCode | null>(null)
+  const attempt = () => {
+    setTrying(true)
+    void share(match.id).then(setWhy).catch(() => setWhy('server')).finally(() => setTrying(false))
+  }
+  useEffect(() => { if (trying) attempt() }, [])
   const done = match.status === 'finished'
   if (trying && !token) return <Dialog className="share" title={t('shareTitle')} onClose={onClose}><p role="status">{t('connecting')}</p></Dialog>
   if (token) return (
@@ -190,7 +195,10 @@ function ShareDialog({ mod, match, token, mine, onClose }: { mod: GameModule; ma
   return (
     <Dialog className="share" title={t('shareTitle')} onClose={onClose}>
       {code.ok
-        ? <><QrImage text={code.url} />{canLive && <p><strong>{t('shareNoLive')}</strong></p>}<p>{t(done ? 'shareDone' : 'shareText')}</p></>
+        ? <><QrImage text={code.url} />{why && <p role="alert"><strong>{t('shareNoLive')}</strong> {t(`auth.${why}`)}</p>}<p>{t(done ? 'shareDone' : 'shareText')}</p>
+          {why && <div className="actions">{why === 'signedOut'
+            ? <button type="button" className="btn primary" onClick={() => { returnHere(); go('/login') }}>{t('signIn')}</button>
+            : <button type="button" className="btn primary" onClick={attempt}>{t('retry')}</button>}</div>}</>
         : <><p>{t('shareTooBig')}</p><div className="actions"><button type="button" className="btn primary" onClick={() => void saveBackup()}>{t('exportJson')}</button></div></>}
     </Dialog>
   )

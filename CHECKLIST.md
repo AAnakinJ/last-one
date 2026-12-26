@@ -39,6 +39,7 @@
 - [N] Bascule FR/EN sans rechargement
 - [N] Base vidée : écran de restauration, puis données retrouvées depuis le JSON
 - [N] Rechargement hors ligne, serveur arrêté
+- [N] Nouvelle version chargée toute seule, jamais pendant une saisie
 - [ ] Installation sur un vrai Android et un vrai iPhone
 - [ ] Scan caméra d'un QR entre deux téléphones, cas le plus dense compris
 - [ ] Export JSON par la feuille de partage iOS et Android
@@ -47,6 +48,7 @@
 ## Comptes
 - [T] Codes, mots de passe, limites d'essais, Google (simulé), isolation, suppression
 - [T] Synchronisation : la plus récente gagne, fiches illisibles ignorées
+- [T] Synchronisation toutes les 5 secondes appli affichée, reprise après un réveil sans réseau ou une base coupée par iOS
 - [N] Deux navigateurs et le vrai code du serveur : inscription, hors ligne, suppression, session expirée, mot de passe oublié
 - [ ] Installation sur le serveur, vrais e-mails, vrai Google
 
@@ -55,6 +57,7 @@
 - [T] Un invité ne change ni les joueurs, ni le jeu, ni une partie terminée
 - [T] Copie dans ses parties, QR code hors ligne compris
 - [N] Deux navigateurs et le vrai code du serveur : invité sans compte, coupure, fin, connexion puis ajout, arrêt du partage
+- [T] Partage malgré une requête perdue, raison affichée si le direct ne démarre pas
 - [ ] Deux vrais téléphones, avec le vrai serveur et Google
 
 ## APK

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { ACCOUNTS, api, ApiError, type Session } from '../account/api'
+import { ACCOUNTS, api, ApiError, type ApiCode, type Session } from '../account/api'
 import type { LiveView } from '../account/live'
 import { readShared, rememberJoined, writeShared, type Joined } from '../account/shared'
 import { matchKey, merge, nextBatch, playerKey, stamp, type SyncRecord, type SyncReply } from '../account/sync'
@@ -48,7 +48,13 @@ export function toast(key: MessageKey) {
   update({ toast: key })
   toastTimer = window.setTimeout(() => update({ toast: null }), 4500)
 }
-const persist = (job: Promise<unknown>) => void job.catch(() => toast('storageFailed'))
+let writing = 0
+const persist = (job: Promise<unknown>) => {
+  writing++
+  void job.catch(() => toast('storageFailed')).finally(() => writing--)
+}
+/** Vrai si rien n'est en cours d'écriture : la page peut être rechargée. */
+export const settled = () => writing === 0 && !state.syncing
 
 export async function init() {
   try {
@@ -204,17 +210,29 @@ function setJoined(joined: Joined[]) {
   writeShared({ joined })
 }
 
-/** Ouvre la partie en direct. Faux sans compte ou sans Internet : le QR code reste alors une photo. */
-export async function share(matchId: string): Promise<boolean> {
-  const session = sessionToken()
-  if (!ACCOUNTS || !session || !(await syncNow())) return false
-  try {
-    const { token } = await api<{ token: string }>('POST', '/api/share', { matchId }, session)
-    setShares({ ...state.shares, [matchId]: token })
-    return true
-  } catch {
-    return false
+/** Ouvre la partie en direct. Rend la raison d'un échec : le QR code reste alors une photo. */
+export async function share(matchId: string): Promise<ApiCode | null> {
+  // Seule cette partie doit être sur le serveur : une autre fiche en attente ne bloque pas le partage.
+  const waiting = () => records.get(matchKey(matchId))?.dirty !== false
+  let why: ApiCode = 'offline'
+  // Deux essais : au réveil du téléphone, la première requête échoue souvent.
+  for (let i = 0; i < 2; i++) {
+    if (waiting()) await syncNow()
+    const session = sessionToken()
+    if (!session) return 'signedOut'
+    if (waiting()) { why = syncError ?? 'offline'; continue }
+    try {
+      const { token } = await api<{ token: string }>('POST', '/api/share', { matchId }, session)
+      setShares({ ...state.shares, [matchId]: token })
+      return null
+    } catch (e) {
+      why = e instanceof ApiError ? e.code : 'server'
+      if (why === 'signedOut') { expire(); return why }
+      // Le serveur ne connaît pas cette partie : on la lui renvoie.
+      if (why === 'gone') touch([matchKey(matchId)])
+    }
   }
+  return why
 }
 export async function unshare(matchId: string): Promise<boolean> {
   try {
@@ -260,6 +278,19 @@ export function liveChanged(token: string, view: LiveView, at: number | null) {
 const setAccount = (account: Account) => update({ meta: { ...state.meta, account } })
 let syncTimer = 0
 let running: Promise<boolean> | null = null
+/** Raison du dernier échec, ou null si la dernière synchronisation a réussi. */
+let syncError: ApiCode | null = null
+/** Appli affichée : les changements faits sur un autre appareil arrivent sans rien toucher. */
+const EVERY = 5000
+const RETRY = 15_000
+const visible = () => document.visibilityState === 'visible'
+
+function expire() {
+  if (!state.meta.account || state.meta.account.expired) return
+  const next = { ...state.meta.account, expired: true }
+  setAccount(next)
+  persist(storage.setMeta('account', next))
+}
 
 function scheduleSync(delay: number) {
   clearTimeout(syncTimer)
@@ -269,14 +300,17 @@ function startSync() {
   if (!ACCOUNTS) return
   scheduleSync(0)
   addEventListener('online', () => scheduleSync(0))
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && scheduleSync(0))
+  document.addEventListener('visibilitychange', () => visible() && scheduleSync(0))
+  addEventListener('pageshow', () => scheduleSync(0))
 }
 
 /** Vrai si tout est enregistré sur le compte. */
 export function syncNow(): Promise<boolean> {
   running ??= runSync().finally(() => {
     running = null
-    update({ syncing: false })
+    if (state.syncing) update({ syncing: false })
+    if (visible()) scheduleSync(syncError ? RETRY : EVERY)
+    else if (countPending()) scheduleSync(30_000)
   })
   return running
 }
@@ -284,9 +318,11 @@ export function syncNow(): Promise<boolean> {
 async function runSync(): Promise<boolean> {
   const id = state.meta.account?.id
   if (!ACCOUNTS || !id || state.meta.account?.expired) return false
-  update({ syncing: true })
   // Une nouvelle version sait peut-être lire des fiches ignorées jusque-là : on relit tout.
-  if (state.meta.account!.app !== __APP_VERSION__) setAccount({ ...state.meta.account!, rev: 0, app: __APP_VERSION__ })
+  const reread = state.meta.account!.app !== __APP_VERSION__
+  if (reread) setAccount({ ...state.meta.account!, rev: 0, app: __APP_VERSION__ })
+  // La relève régulière reste invisible.
+  if (countPending()) update({ syncing: true })
   try {
     for (;;) {
       const account = state.meta.account!
@@ -306,6 +342,10 @@ async function runSync(): Promise<boolean> {
       }
       // Un partage lancé ou arrêté pendant l'envoi est plus récent que cette réponse.
       if (reply.shares && edits === shareEdits) setShares(Object.fromEntries(reply.shares.map(s => [s.matchId, s.token])))
+      if (!reread && !sent.length && !reply.changes.length && reply.rev === account.rev && !countPending()) {
+        syncError = null
+        return true
+      }
       const got = merge(reply.changes, records)
       const fresh = new Set(got.records.map(r => r.key))
       // Envoyé et inchangé depuis : c'est enregistré, même si la réponse ne le répète pas.
@@ -320,18 +360,16 @@ async function runSync(): Promise<boolean> {
       }
       update({ matches: mixed(state.matches, got.matches, matchKey), players: mixed(state.players, got.players, playerKey), pending: countPending(), meta: { ...state.meta, account: next } })
       await storage.write({ matches: got.matches, players: got.players, removed: got.removed, sync: marks, account: next })
-      if (!reply.more && !countPending()) return true
+      if (!reply.more && !countPending()) {
+        syncError = null
+        return true
+      }
     }
   } catch (e) {
-    const code = e instanceof ApiError ? e.code : 'server'
-    if (code === 'signedOut' && state.meta.account?.id === id) {
-      const next = { ...state.meta.account, expired: true }
-      setAccount(next)
-      persist(storage.setMeta('account', next))
-    } else {
-      if (code === 'quota') toast('auth.quota')
-      if (countPending()) scheduleSync(30_000)
-    }
+    const again = syncError
+    syncError = e instanceof ApiError ? e.code : 'server'
+    if (syncError === 'signedOut' && state.meta.account?.id === id) expire()
+    if (syncError === 'quota' && again !== 'quota') toast('auth.quota')
     return false
   }
 }

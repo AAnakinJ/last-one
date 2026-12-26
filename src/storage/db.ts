@@ -43,10 +43,14 @@ export interface Write {
 }
 
 export class Storage {
-  private constructor(private db: IDBPDatabase<Schema>) {}
+  private constructor(private name: string, private db: IDBPDatabase<Schema>) {}
 
   static async open(name = 'last-one'): Promise<Storage> {
-    const db = await openDB<Schema>(name, 2, {
+    return new Storage(name, await Storage.connect(name))
+  }
+
+  private static connect(name: string) {
+    return openDB<Schema>(name, 2, {
       upgrade(d, from) {
         if (from < 1) {
           d.createObjectStore('matches', { keyPath: 'id' })
@@ -58,7 +62,28 @@ export class Storage {
       // Un autre onglet passe à une version plus récente : on lui laisse la place.
       blocking: (_c, _b, e) => { (e.target as IDBDatabase).close(); location.reload() },
     })
-    return new Storage(db)
+  }
+
+  private last: Promise<unknown> = Promise.resolve()
+
+  /**
+   * iOS coupe parfois la base pendant la veille : on la rouvre et on recommence une fois.
+   * Chaque écriture est une transaction, donc rejouable ; l'une après l'autre, pour qu'une ancienne ne passe jamais après une récente.
+   */
+  private retry(job: () => Promise<void>): Promise<void> {
+    const run = this.last.then(async () => {
+      try {
+        await job()
+      } catch (e) {
+        if ((e as Error).name === 'QuotaExceededError') throw e
+        const old = this.db
+        this.db = await Storage.connect(this.name)
+        try { old.close() } catch {}
+        await job()
+      }
+    })
+    this.last = run.catch(() => {})
+    return run
   }
 
   async load(): Promise<Loaded> {
@@ -75,47 +100,55 @@ export class Storage {
   }
 
   async write(w: Write) {
-    const tx = this.db.transaction(['matches', 'players', 'sync', 'meta'], 'readwrite')
-    const matches = tx.objectStore('matches'), players = tx.objectStore('players'), sync = tx.objectStore('sync')
-    await Promise.all([
-      ...(w.matches ?? []).map(m => matches.put(m)),
-      ...(w.players ?? []).map(p => players.put(p)),
-      ...(w.removed ?? []).map(k => (k.startsWith('match:') ? matches.delete(k.slice(6)) : players.delete(k.slice(7)))),
-      ...(w.sync ?? []).map(r => sync.put(r)),
-      ...(w.account ? [tx.objectStore('meta').put(w.account, 'account')] : []),
-      tx.done,
-    ])
+    await this.retry(async () => {
+      const tx = this.db.transaction(['matches', 'players', 'sync', 'meta'], 'readwrite')
+      const matches = tx.objectStore('matches'), players = tx.objectStore('players'), sync = tx.objectStore('sync')
+      await Promise.all([
+        ...(w.matches ?? []).map(m => matches.put(m)),
+        ...(w.players ?? []).map(p => players.put(p)),
+        ...(w.removed ?? []).map(k => (k.startsWith('match:') ? matches.delete(k.slice(6)) : players.delete(k.slice(7)))),
+        ...(w.sync ?? []).map(r => sync.put(r)),
+        ...(w.account ? [tx.objectStore('meta').put(w.account, 'account')] : []),
+        tx.done,
+      ])
+    })
   }
 
   async setMeta(key: 'settings' | 'initializedAt' | 'lastExportAt' | 'account', value: unknown) {
-    await this.db.put('meta', value, key)
+    await this.retry(async () => {
+      await this.db.put('meta', value, key)
+    })
   }
 
   /** Remplace tout en une transaction : en cas d'échec, les données d'avant restent intactes. */
   async replaceAll(data: BackupData, exportedAt: number, now: number, records: SyncRecord[] = []) {
-    const tx = this.db.transaction(['matches', 'players', 'meta', 'sync'], 'readwrite')
-    const matches = tx.objectStore('matches'), players = tx.objectStore('players'), meta = tx.objectStore('meta'), sync = tx.objectStore('sync')
-    await Promise.all([
-      matches.clear(),
-      players.clear(),
-      ...data.matches.map(m => matches.put(m)),
-      ...data.players.map(p => players.put(p)),
-      ...records.map(r => sync.put(r)),
-      meta.put(data.settings, 'settings'),
-      meta.put(now, 'initializedAt'),
-      meta.put(exportedAt, 'lastExportAt'),
-      tx.done,
-    ])
+    await this.retry(async () => {
+      const tx = this.db.transaction(['matches', 'players', 'meta', 'sync'], 'readwrite')
+      const matches = tx.objectStore('matches'), players = tx.objectStore('players'), meta = tx.objectStore('meta'), sync = tx.objectStore('sync')
+      await Promise.all([
+        matches.clear(),
+        players.clear(),
+        ...data.matches.map(m => matches.put(m)),
+        ...data.players.map(p => players.put(p)),
+        ...records.map(r => sync.put(r)),
+        meta.put(data.settings, 'settings'),
+        meta.put(now, 'initializedAt'),
+        meta.put(exportedAt, 'lastExportAt'),
+        tx.done,
+      ])
+    })
   }
 
   /** Déconnexion : plus rien du compte ne reste sur l'appareil, sauf la langue. */
   async wipe() {
-    const tx = this.db.transaction(['matches', 'players', 'meta', 'sync'], 'readwrite')
-    const meta = tx.objectStore('meta')
-    await Promise.all([
-      tx.objectStore('matches').clear(), tx.objectStore('players').clear(), tx.objectStore('sync').clear(),
-      meta.delete('account'), meta.delete('lastExportAt'), meta.delete('initializedAt'), tx.done,
-    ])
+    await this.retry(async () => {
+      const tx = this.db.transaction(['matches', 'players', 'meta', 'sync'], 'readwrite')
+      const meta = tx.objectStore('meta')
+      await Promise.all([
+        tx.objectStore('matches').clear(), tx.objectStore('players').clear(), tx.objectStore('sync').clear(),
+        meta.delete('account'), meta.delete('lastExportAt'), meta.delete('initializedAt'), tx.done,
+      ])
+    })
   }
 
   close() {
